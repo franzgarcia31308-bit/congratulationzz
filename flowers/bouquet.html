@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A little something for ya</title>
+<style>
+:root{--bg:#0a0a14;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a0a14}}
+:root[data-theme="dark"]{--bg:#0a0a14}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const MESSAGE = "a little something for ya ❤";
+const FLOWERS = 30;
+const PALETTE = ["#ff8fb8","#ffa6c9","#ffc2dc","#7ec8ff","#5aa9ff","#ffd36e","#c9a7ff"];
+const FLOATERS = [
+  {n:7,  art:[["/\\/\\","\\  /"," \\/ "]], colors:["#ff6f9c","#ff9ec0"], speed:[0.04,0.09], sway:0.03, twinkle:false},
+  {n:16, art:[["*"],["+"],["."]],          colors:["#ffe9a8","#ffffff","#ffd36e"], speed:[0.02,0.06], sway:0.01, twinkle:true},
+  {n:8,  art:[["~"]],                      colors:["#ffc2dc","#c9a7ff"], speed:[0.05,0.1], sway:0.05, twinkle:false},
+  {n:6,  art:[["o"],["O"]],                colors:["#7ec8ff","#9fdcff"], speed:[0.03,0.07], sway:0.03, twinkle:false}
+];
+
+let s=7; const R=()=>(s=(s*16807)%2147483647)/2147483647;
+const U=(a,b)=>a+(b-a)*R();
+const pick=a=>a[Math.floor(R()*a.length)];
+const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+
+const pts=[];
+const add=(x,y,z,ch,color,tw)=>pts.push({x,y,z,ch,color,tw:tw||0});
+
+for(let j=0;j<28;j++){
+  const f=j/27, y=-0.4-f*0.85, rad=0.5*(1-f)+0.04;
+  for(let i=0;i<44;i++){
+    const a=i/44*Math.PI*2, shade=(Math.cos(a)+1)/2;
+    const ch=".:-=+*#"[Math.min(6,Math.floor(shade*6.99))];
+    const g=Math.floor(150+shade*90);
+    add(rad*Math.cos(a),y,rad*Math.sin(a),ch,`rgb(${g},${Math.floor(g*0.62)},${Math.floor(g*0.3)})`);
+  }
+}
+
+for(let i=0;i<8;i++) add(0,-1.25-i*0.035,0,"|","#7bd88f");
+for(let i=0;i<20;i++){const a=i/20*Math.PI*2;add(0.53*Math.cos(a),-0.42,0.53*Math.sin(a),"8","#ff6f9c")}
+
+for(let k=0;k<12;k++){
+  const side=k%2?1:-1, tx=side*U(0.5,1.0), ty=U(-0.1,0.25), tz=U(-0.6,0.6);
+  for(let i=0;i<=16;i++){
+    const f=i/16, x=tx*f, y=-0.4+(ty+0.4)*f-0.15*Math.sin(f*3.14), z=tz*f;
+    add(x,y,z,side>0?"/":"\\",f>0.6?"#9bf0ad":"#5fc97a");
+  }
+}
+
+for(let k=0;k<FLOWERS;k++){
+  const th=Math.acos(U(0.15,1)), ph=U(0,6.28);
+  const dir=[Math.sin(th)*Math.cos(ph),Math.cos(th),Math.sin(th)*Math.sin(ph)];
+  const c=[dir[0]*0.85,dir[1]*0.6+0.05,dir[2]*0.85];
+  const n=norm(dir), up=Math.abs(n[1])>0.95?[1,0,0]:[0,1,0];
+  const u=norm(cross(n,up)), v=cross(n,u), size=U(0.8,1.3), col=pick(PALETTE), ch=pick(["*","o","O","8"]);
+  add(c[0],c[1],c[2],"@","#ffcc4d");
+  for(let ring=1;ring<=2;ring++){
+    const m=ring*6;
+    for(let i=0;i<m;i++){
+      const a=i/m*6.28+ring, r=0.055*ring*size;
+      add(c[0]+(u[0]*Math.cos(a)+v[0]*Math.sin(a))*r, c[1]+(u[1]*Math.cos(a)+v[1]*Math.sin(a))*r,
+          c[2]+(u[2]*Math.cos(a)+v[2]*Math.sin(a))*r, ring===1?ch:".", col);
+    }
+  }
+}
+
+for(let i=0;i<110;i++){
+  const th=Math.acos(U(0.05,1)), ph=U(0,6.28), r=U(0.8,1.15);
+  add(Math.sin(th)*Math.cos(ph)*r,Math.cos(th)*r*0.7,Math.sin(th)*Math.sin(ph)*r,".","#f4f6ff",U(0,6.28));
+}
+
+const floats=[];
+FLOATERS.forEach(k=>{for(let i=0;i<k.n;i++)floats.push({art:pick(k.art),color:pick(k.colors),k,
+  x:R(),sp:U(...k.speed),off:R(),ph:U(0,6.28)})});
+
+const CAT=["   /\\_/\\   "," ((  ^.^  )) ","   (  ❤ )   ","    U   U    "];
+
+const cv=document.getElementById("c"), ctx=cv.getContext("2d");
+let W,H,dpr,fs,cw,ch,cols,rows,buf,zb;
+function resize(){
+  dpr=Math.min(devicePixelRatio||1,2);
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  fs=Math.max(7,Math.min(13,W/70));cw=fs*0.62;ch=fs;
+  cols=Math.floor(W/cw);rows=Math.floor(H/ch);
+  buf=new Array(cols*rows);zb=new Float32Array(cols*rows);
+}
+addEventListener("resize",resize);resize();
+const put=(c,r,str,color)=>{
+  for(let i=0;i<str.length;i++){
+    const x=c+i; if(str[i]===" "||x<0||x>=cols||r<0||r>=rows)continue;
+    buf[r*cols+x]={ch:str[i],color};
+  }
+};
+
+function frame(ms){
+  const t=ms/1000;
+  buf.fill(undefined);zb.fill(-9);
+  for(const f of floats){
+    const prog=(t*f.sp+f.off)%1, r0=Math.floor((1-prog)*(rows+4))-2;
+    const c0=Math.floor((f.x+Math.sin(t*1.3+f.ph)*f.k.sway)*cols);
+    if(f.k.twinkle&&Math.sin(t*5+f.ph)<-0.5)continue;
+    f.art.forEach((line,i)=>put(c0,r0+i,line,f.color));
+  }
+  const S=Math.min(H*0.26,W*0.4), cx=W/2, cy=H*0.4;
+  const ang=Math.sin(t*0.6)*0.5, ca=Math.cos(ang), sa=Math.sin(ang);
+  for(const p of pts){
+    const x1=p.x*ca+p.z*sa, z1=-p.x*sa+p.z*ca, k=1/(1-z1*0.25);
+    const c=Math.round((cx+x1*k*S)/cw), r=Math.round((cy-p.y*k*S)/ch);
+    if(c<0||c>=cols||r<0||r>=rows)continue;
+    const i=r*cols+c; if(z1<=zb[i])continue;
+    zb[i]=z1;
+    let chr=p.ch;
+    if(p.tw)chr=Math.sin(t*3+p.tw)>0.3?"*":(Math.sin(t*3+p.tw)>-0.4?"+":".");
+    buf[i]={ch:chr,color:p.color};
+  }
+  const cr=Math.floor(rows*0.80), cc=Math.floor((cols-CAT[0].length)/2);
+  CAT.forEach((l,i)=>put(cc,cr+i,l,"#ffffff"));
+  if(Math.sin(t*1.1)>0.96)put(cc+6,cr+1,"-.-","#ffffff");
+  const msg=MESSAGE.slice(0,Math.floor(t*9));
+  put(Math.floor((cols-MESSAGE.length)/2),cr+CAT.length+1,msg,"#c8cbe0");
+  ctx.clearRect(0,0,W,H);
+  ctx.font=`${fs}px ui-monospace,Menlo,Consolas,monospace`;ctx.textBaseline="top";
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const b=buf[r*cols+c]; if(!b)continue;
+    ctx.fillStyle=b.color;ctx.fillText(b.ch,c*cw,r*ch);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
